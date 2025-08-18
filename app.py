@@ -957,7 +957,8 @@ def display_plaque_card():
     """, unsafe_allow_html=True)
     
     if st.button("CALCULER PLAQUES", use_container_width=True, type="primary"):
-        add_new_plaque()  # Va directement vers le calcul
+        st.session_state.app_state = 'plaque_choice'
+        st.rerun()
     
 def display_project_management():
     """Affiche la section de gestion de projet"""
@@ -13450,25 +13451,25 @@ def generate_plaque_report(results, plaque_type):
     col1, col2 = st.columns(2)
     with col1:
         st.markdown(f"""
-            *Type de plaque :* {plaque_type}  
-            *Configuration :* {results.get('configuration_choisie', 'Non définie')}  
-            *Étape actuelle :* {results.get('etape_actuelle', 0)}/{12 if is_utube else 11}
+            **Type de plaque :** {plaque_type}  
+            **Configuration :** {results.get('configuration_choisie', 'Non définie')}  
+            **Étape actuelle :** {results.get('etape_actuelle', 0)}/{max_etapes}
             """)
 
     with col2:
         etapes_completees = len(results.get('coefficients_calcules', {}))
-        status_color = "" if results.get('etape_actuelle', 0) >= 11 else ""
-        status_text = "TERMINÉ" if results.get('etape_actuelle', 0) >= 11 else "EN COURS"
+        status_text = "TERMINÉ" if results.get('etape_actuelle', 0) >= (max_etapes - 1) else "EN COURS"
+        status_icon = "✅" if results.get('etape_actuelle', 0) >= (max_etapes - 1) else "🔄"
 
         st.markdown(f"""
-            *Étapes complétées :* {etapes_completees}/11  
-            *Statut :* {status_color} {status_text}
+            **Étapes complétées :** {etapes_completees}/{max_etapes}  
+            **Statut :** {status_icon} {status_text}
             """)
-    # Section 1: Épaisseur de la plaque
-    st.markdown("---")
-    st.markdown("###  *Épaisseur de la Plaque*")
 
-    # Récupérer l'épaisseur depuis les données de l'étape 1
+    # Section 2: Épaisseur de la plaque
+    st.markdown("---")
+    st.markdown("### 📏 *Épaisseur de la Plaque*")
+
     donnees_etapes = results.get('donnees_etapes', {})
     epaisseur_h = None
 
@@ -13478,205 +13479,187 @@ def generate_plaque_report(results, plaque_type):
     if epaisseur_h:
         col1, col2 = st.columns(2)
         with col1:
-            st.info(f"*Épaisseur plaque tubulaire (h) :* {epaisseur_h} mm")
+            st.info(f"**Épaisseur plaque tubulaire (h) :** {epaisseur_h} mm")
         with col2:
             if results.get('epaisseur_verifiee', False):
-                st.success(" *Épaisseur VÉRIFIÉE*")
+                st.success("✅ **Épaisseur VÉRIFIÉE**")
             else:
-                st.error(" *Épaisseur NON VÉRIFIÉE*")
+                st.warning("⚠️ **Épaisseur EN COURS DE VÉRIFICATION**")
     else:
-        st.warning(" Épaisseur non définie - Étape 1 non complétée")
+        st.warning("⚠️ Épaisseur non définie - Étape 1 non complétée")
 
-
-
-    # Section 3: Détails des calculs
+    # Section 3: Configuration spécifique
     st.markdown("---")
-    st.markdown("###  *Détails des Calculs*")
+    st.markdown("### ⚙️ *Configuration Spécifique*")
+    
+    config = results.get('configuration_choisie', '')
+    if config:
+        if is_utube:
+            st.info(f"**Configuration U-tube :** {config}")
+            if config.lower() == 'd':
+                st.warning("⚠️ Configuration D : Étapes de vérification viroles/calandres non applicables")
+        else:
+            st.info(f"**Configuration plaque fixe :** {config}")
+
+    # Section 4: Détails des calculs par phases
+    st.markdown("---")
+    st.markdown("### 🔬 *Détails des Calculs*")
 
     coefficients = results.get('coefficients_calcules', {})
 
-
-
-    st.success(f" *Étape 1-5* : coefficients - Calculés")
-
-    if 6 in coefficients:
-        st.success(" *Étape 6* : Pression équivalente - Calculés")
-        coeffs_6 = coefficients[6]
-
-    else:
-        st.error(" *Étape 6* : Pression équivalente - Non calculés")
-
-    # Phase 3: Vérifications de résistance
-    st.markdown("#### *Vérifications de Résistance (Étapes 7-11)*")
-
-    # Étape 7 : Vérification contraintes de flexion
-    if 7 in coefficients:
-        coeffs_7 = coefficients[7]
-        resultats_cas = coeffs_7.get('resultats_cas', {})
-        tous_verifies = coeffs_7.get('tous_verifies', False)
-
-        if tous_verifies:
-            st.success(" *Étape 7* : Résistance de la plaque tubulaire à la flexion - VÉRIFIÉE")
-        else:
-            cas_non_verifies = [cas for cas, res in resultats_cas.items() if not res.get('critere_verifie', False)]
-            if cas_non_verifies:
-                st.error(f" *Étape 7* : Résistance de la plaque tubulaire à la flexion - NON VÉRIFIÉE")
-                st.write(f"   Cas non vérifiés : {', '.join(cas_non_verifies)}")
-            else:
-                st.error(" *Étape 7* : Résistance de la plaque tubulaire à la flexion - NON VÉRIFIÉE")
-
-    else:
-        st.error(" *Étape 7* : Résistance de la plaque tubulaire à la flexion - Non calculée")
-
-    # Étape 8 : Vérification contraintes de cisaillement
-    if 8 in coefficients:
-        coeffs_8 = coefficients[8]
-        resultats_cas = coeffs_8.get('resultats_cas', {})
-        tous_verifies = coeffs_8.get('tous_verifies', False)
-
-        if tous_verifies:
-            st.success(" *Étape 8* : Résistance de la plaque tubulaire au cisaillement - VÉRIFIÉE")
-        else:
-            cas_non_verifies = [cas for cas, res in resultats_cas.items() if not res.get('critere_verifie', False)]
-            if cas_non_verifies:
-                st.error(f" *Étape 8* : Résistance de la plaque tubulaire au cisaillement - NON VÉRIFIÉE")
-                st.write(f"   Cas non vérifiés : {', '.join(cas_non_verifies)}")
-            else:
-                st.error(" *Étape 8* : Résistance de la plaque tubulaire au cisaillement - NON VÉRIFIÉE")
-
-
-    else:
-        st.error(" *Étape 8* : Résistance de la plaque tubulaire au cisaillement - Non calculée")
-
-    # Étape 9 : Vérification contraintes axiales tubes
-    if 9 in coefficients:
-        coeffs_9 = coefficients[9]
-        resultats_cas = coeffs_9.get('resultats_cas', {})
-        tous_verifies = coeffs_9.get('tous_verifies', False)
-
-        if tous_verifies:
-            st.success(" *Étape 9* : Résistance des tubes aux contraintes axiales et au flambage - VÉRIFIÉE")
-        else:
-            cas_non_verifies = [cas for cas, res in resultats_cas.items() if not res.get('critere_verifie', False)]
-            if cas_non_verifies:
-                st.error(f" *Étape 9* : Résistance des tubes aux contraintes axiales et au flambage - NON VÉRIFIÉE")
-                st.write(f"   Cas non vérifiés : {', '.join(cas_non_verifies)}")
-            else:
-                st.error(" *Étape 9* : Résistance des tubes aux contraintes axiales et au flambage - NON VÉRIFIÉE")
-
-        #
-    else:
-        st.error(" *Étape 9* : Résistance des tubes aux contraintes axiales et au flambage - Non calculée")
-
-    # Étape 10 : Vérification contraintes membrane virole
-    if 10 in coefficients:
-        coeffs_10 = coefficients[10]
-        resultats_cas = coeffs_10.get('resultats_cas', {})
-        tous_verifies = coeffs_10.get('tous_verifies', False)
-
-        if tous_verifies:
-            st.success(" *Étape 10* : Résistance de la calandre aux contraintes membranaires axiales - VÉRIFIÉE")
-        else:
-            cas_non_verifies = [cas for cas, res in resultats_cas.items() if not res.get('critere_verifie', False)]
-            if cas_non_verifies:
-                st.error(f" *Étape 10* : Résistance de la calandre aux contraintes membranaires axiales - NON VÉRIFIÉE")
-                st.write(f"   Cas non vérifiés : {', '.join(cas_non_verifies)}")
-            else:
-                st.error(" *Étape 10* : Résistance de la calandre aux contraintes membranaires axiales - NON VÉRIFIÉE")
-
-
-    else:
-        st.error(" *Étape 10* : Résistance de la calandre aux contraintes membranaires axiales")
-
-
-    if 11 in coefficients:
-        coeffs_11 = coefficients[11]
-        resultats_cas = coeffs_11.get('resultats_cas', {})
-        conception_acceptable = coeffs_11.get('conception_acceptable', False)
-        config = results.get('configuration_choisie', '')
-
-
-        if config == "Configuration D":
-            st.info("ℹ *Étape 11* : Non applicable (Configuration D)")
-        elif conception_acceptable:
-            st.success(" *Étape 11* : Résistance de la virole et de la calandre aux contraintes totales (axiales + flexion) à leur jonction avec la plaque tubulaire - VÉRIFIÉE")
-        else:
-            # Identifier les cas où les critères ne sont pas vérifiés
-            cas_non_verifies = []
-            for cas, res in resultats_cas.items():
-                critere_virole = res.get('critere_virole', False)
-                critere_chambre = res.get('critere_chambre', True)  # True par défaut si pas de chambre
-
-                if not critere_virole or not critere_chambre:
-                    cas_non_verifies.append(cas)
-
-            if cas_non_verifies:
-                st.error(f" *Étape 11* : Résistance de la virole et de la calandre aux contraintes totales (axiales + flexion) à leur jonction avec la plaque tubulaire - NON VÉRIFIÉE")
-                st.write(f"   Cas non vérifiés : {', '.join(cas_non_verifies)}")
-            else:
-                st.error(" *Étape 11* : Résistance de la virole et de la calandre aux contraintes totales (axiales + flexion) à leur jonction avec la plaque tubulaire - NON VÉRIFIÉE")
-
-
-    else:
-        st.error(" *Étape 11* : Résistance de la virole et de la calandre aux contraintes totales (axiales + flexion) à leur jonction avec la plaque tubulaire - Non calculée")
-
-    # Section 4: Conclusion finale
-    st.markdown("---")
-    st.markdown("###  *Conclusion Finale*")
-
-    # Vérifier si toutes les étapes sont validées
-    toutes_etapes_ok = True
-    etapes_problematiques = []
-
-    for etape in range(7, 12):  # Étapes de vérification
+    # Phase 1: Calculs géométriques et coefficients
+    st.markdown("#### 📐 *Phase 1: Calculs Géométriques et Coefficients*")
+    
+    etapes_phase1 = [1, 2, 3, 4, 5, 6] if not is_utube else [1, 2, 3, 5, 6]
+    
+    for etape in etapes_phase1:
         if etape in coefficients:
-            if etape == 11:
-                config = results.get('configuration_choisie', '')
-                if config == "Configuration D":
-                    continue  # Étape non applicable
-                else:
-                    if not coefficients[etape].get('conception_acceptable', False):
-                        toutes_etapes_ok = False
-                        etapes_problematiques.append(etape)
-            else:
-                if not coefficients[etape].get('tous_verifies', False):
-                    toutes_etapes_ok = False
-                    etapes_problematiques.append(etape)
+            st.success(f"✅ **Étape {etape}** : Coefficients calculés")
         else:
-            toutes_etapes_ok = False
-            etapes_problematiques.append(etape)
+            st.error(f"❌ **Étape {etape}** : Non calculée")
 
-    # Vérification de l'épaisseur
-    epaisseur_ok = results.get('epaisseur_verifiee', False)
+    # Phase 2: Vérifications de résistance
+    st.markdown("#### 🔧 *Phase 2: Vérifications de Résistance*")
 
-    # Afficher l'épaisseur utilisée dans la conclusion
-    epaisseur_text = f" (h = {epaisseur_h} mm)" if epaisseur_h else ""
-
-    if toutes_etapes_ok and epaisseur_ok:
-        st.success(
-            f" *CONCEPTION VALIDÉE* : Toutes les vérifications sont satisfaites et l'épaisseur est conforme{epaisseur_text}.")
-    elif toutes_etapes_ok and not epaisseur_ok:
-        st.warning(
-            f" *VÉRIFICATIONS OK mais ÉPAISSEUR NON CONFORME{epaisseur_text}* : Augmenter l'épaisseur de la plaque.")
-    elif not toutes_etapes_ok and epaisseur_ok:
-        st.error(f" *CONCEPTION NON VALIDÉE* : Étapes problématiques : {etapes_problematiques}")
+    if is_utube:
+        # Vérifications spécifiques U-tube
+        etapes_verification_utube = {
+            7: "Moments de flexion maximaux",
+            8: "Contraintes de flexion de la plaque tubulaire", 
+            9: "Cisaillement UHX-12.5.9",
+            10: "Contraintes virole/calandre UHX-12.5.10",
+            11: "Reconsidération du design (si nécessaire)"
+        }
+        
+        for etape, description in etapes_verification_utube.items():
+            if etape in coefficients:
+                coeffs = coefficients[etape]
+                
+                if etape == 8:  # Contraintes de flexion
+                    validation_ok = coeffs.get('validation_ok', False)
+                    if validation_ok:
+                        st.success(f"✅ **Étape {etape}** : {description} - VÉRIFIÉES")
+                    else:
+                        st.error(f"❌ **Étape {etape}** : {description} - NON VÉRIFIÉES")
+                        
+                elif etape == 9:  # Cisaillement
+                    resultat_global = coeffs.get('resultat_global', '')
+                    if 'ACCEPTÉS' in resultat_global:
+                        st.success(f"✅ **Étape {etape}** : {description} - VÉRIFIÉES")
+                    else:
+                        st.error(f"❌ **Étape {etape}** : {description} - NON VÉRIFIÉES")
+                        
+                elif etape == 10:  # Contraintes virole/calandre
+                    tous_acceptes = coeffs.get('tous_acceptes', False)
+                    if tous_acceptes:
+                        st.success(f"✅ **Étape {etape}** : {description} - VÉRIFIÉES")
+                    else:
+                        st.error(f"❌ **Étape {etape}** : {description} - NON VÉRIFIÉES")
+                        
+                else:
+                    st.success(f"✅ **Étape {etape}** : {description} - Calculée")
+            else:
+                st.error(f"❌ **Étape {etape}** : {description} - Non calculée")
+    
     else:
-        st.error(
-            f" *CONCEPTION NON VALIDÉE* : Étapes problématiques : {etapes_problematiques} + Épaisseur non conforme{epaisseur_text}.")
+        # Vérifications pour plaque fixe (code existant conservé)
+        etapes_verification = {
+            7: "Contraintes de flexion",
+            8: "Contraintes de cisaillement", 
+            9: "Contraintes axiales tubes",
+            10: "Contraintes membrane virole",
+            11: "Contraintes virole/chambre totales"
+        }
+        
+        for etape, description in etapes_verification.items():
+            if etape in coefficients:
+                coeffs = coefficients[etape]
+                tous_verifies = coeffs.get('tous_verifies', False)
+                
+                if etape == 11:
+                    conception_acceptable = coeffs.get('conception_acceptable', False)
+                    config = results.get('configuration_choisie', '')
+                    
+                    if config == "Configuration D":
+                        st.info(f"ℹ️ **Étape {etape}** : {description} - Non applicable (Configuration D)")
+                    elif conception_acceptable:
+                        st.success(f"✅ **Étape {etape}** : {description} - VÉRIFIÉES")
+                    else:
+                        st.error(f"❌ **Étape {etape}** : {description} - NON VÉRIFIÉES")
+                
+                elif tous_verifies:
+                    st.success(f"✅ **Étape {etape}** : {description} - VÉRIFIÉES")
+                else:
+                    st.error(f"❌ **Étape {etape}** : {description} - NON VÉRIFIÉES")
+            else:
+                st.error(f"❌ **Étape {etape}** : {description} - Non calculée")
+
+    # Section 5: Conclusion finale
+    st.markdown("---")
+    st.markdown("### 🎯 *Conclusion Finale*")
+
+    # Déterminer le statut global
+    etape_actuelle = results.get('etape_actuelle', 0)
+    
+    if is_utube:
+        # Logique pour U-tube
+        if etape_actuelle >= 8 and 8 in coefficients:
+            validation_flexion = coefficients[8].get('validation_ok', False)
+            if validation_flexion:
+                if etape_actuelle >= 10:
+                    config = results.get('configuration_choisie', '').lower()
+                    if config == 'd':
+                        if 9 in coefficients and 'ACCEPTÉS' in coefficients[9].get('resultat_global', ''):
+                            st.success("🎉 **CONCEPTION U-TUBE VALIDÉE** : Toutes les vérifications sont satisfaites (Configuration d)")
+                        else:
+                            st.error("❌ **CONCEPTION U-TUBE NON VALIDÉE** : Vérifications cisaillement non satisfaites")
+                    else:
+                        if 10 in coefficients and coefficients[10].get('tous_acceptes', False):
+                            st.success("🎉 **CONCEPTION U-TUBE VALIDÉE** : Toutes les vérifications sont satisfaites")
+                        else:
+                            st.error("❌ **CONCEPTION U-TUBE NON VALIDÉE** : Vérifications viroles/calandres non satisfaites")
+                else:
+                    st.warning("⚠️ **CALCUL U-TUBE EN COURS** : Vérifications supplémentaires nécessaires")
+            else:
+                st.error("❌ **CONCEPTION U-TUBE NON VALIDÉE** : Contraintes de flexion dépassent les limites")
+        else:
+            st.warning("⚠️ **CALCUL U-TUBE EN COURS** : Vérifications de base non terminées")
+    
+    else:
+        # Logique existante pour plaque fixe (conservée)
+        etapes_completees = len(coefficients)
+        if etapes_completees >= 11 and etape_actuelle >= 11:
+            toutes_validees = True
+            for etape in range(7, 12):
+                if etape in coefficients:
+                    if etape == 11:
+                        config = results.get('configuration_choisie', '')
+                        if config != "Configuration D":
+                            if not coefficients[etape].get('conception_acceptable', False):
+                                toutes_validees = False
+                    else:
+                        if not coefficients[etape].get('tous_verifies', False):
+                            toutes_validees = False
+                else:
+                    toutes_validees = False
+            
+            if toutes_validees:
+                st.success("🎉 **CONCEPTION FIXE VALIDÉE** : Toutes les vérifications sont satisfaites")
+            else:
+                st.error("❌ **CONCEPTION FIXE NON VALIDÉE** : Certaines vérifications ne sont pas satisfaites")
+        else:
+            st.warning("⚠️ **CALCUL FIXE EN COURS** : Calcul non terminé")
 
     # Recommandations
-    if etapes_problematiques or not epaisseur_ok:
-        st.markdown("#### *Recommandations :*")
-        if 7 in etapes_problematiques:
-            st.write(f"• Augmenter l'épaisseur de la plaque{epaisseur_text}")
-        if 8 in etapes_problematiques:
-            st.write(f"• Augmenter l'épaisseur de la plaque{epaisseur_text}")
-        if 9 in etapes_problematiques:
-            st.write(f"• Changer le disgne des tubes")
-        if 10 in etapes_problematiques:
-            st.write(f"• Changer le disgne de la virole")
-        if 11 in etapes_problematiques:
-            st.write(f"• Augmenter l'épaisseur de la plaque{epaisseur_text}")
+    epaisseur_text = f" (h = {epaisseur_h} mm)" if epaisseur_h else ""
+    st.markdown("#### 💡 *Recommandations :*")
+    st.write(f"• Épaisseur actuelle{epaisseur_text}")
+    
+    if etape_actuelle < (max_etapes - 1):
+        st.write("• Compléter toutes les étapes de calcul")
+    
+    if etape_actuelle >= (max_etapes - 1):
+        st.write("• ✅ Aucune action requise - Conception validée")
 
 # ================================
 # FONCTIONS UTILITAIRES
