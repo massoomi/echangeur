@@ -404,25 +404,51 @@ def add_new_fond():
     st.rerun()
 
 def add_new_plaque():
-    """Ajoute une nouvelle plaque au projet"""
+    """Ajoute une nouvelle plaque fixe au projet"""
     force_initialize_session_state()
     
     st.session_state.plaque_counter = st.session_state.get('plaque_counter', 0) + 1
     
-    # Réinitialiser les états de calcul des plaques
+    # Réinitialiser les états de calcul des plaques fixes
     for key in list(st.session_state.keys()):
-        if key.startswith(('etape_actuelle', 'configuration_choisie', 'donnees_etapes', 'coefficients_calcules')):
+        if key.startswith(('etape_actuelle', 'configuration_choisie', 'donnees_etapes', 'coefficients_calcules')) and not key.endswith('_utube'):
             del st.session_state[key]
     
-    # Initialiser directement le calcul (pas de config séparée)
-    st.session_state.stored_plaque_name = f'Plaque_Tubulaire_{st.session_state.plaque_counter}'
+    # Initialiser directement le calcul fixe
+    st.session_state.stored_plaque_name = f'Plaque_Fixe_{st.session_state.plaque_counter}'
     st.session_state.stored_plaque_type = 'Plaque tubulaire fixe'
-    st.session_state.app_state = 'plaque_calculation'  # Direct vers calcul
-    st.rerun()
-    # Ajouter ces lignes à la fin :
-    st.session_state.current_plaque_id = str(uuid.uuid4())  # Nouvel ID pour nouvelle plaque
+    st.session_state.app_state = 'plaque_calculation'
+    
+    # Nouvel ID pour nouvelle plaque fixe
+    st.session_state.current_plaque_id = str(uuid.uuid4())
     if 'plaque_saved' in st.session_state:
-        del st.session_state.plaque_saved  # Reset du statut de sauvegarde
+        del st.session_state.plaque_saved
+    
+    st.rerun()
+
+
+def add_new_plaque_utube():
+    """Ajoute une nouvelle plaque U-tube au projet"""
+    force_initialize_session_state()
+    
+    st.session_state.plaque_counter = st.session_state.get('plaque_counter', 0) + 1
+    
+    # Réinitialiser les états de calcul des plaques U-tube
+    for key in list(st.session_state.keys()):
+        if key.startswith(('etape_actuelle_utube', 'configuration_choisie_utube', 'donnees_etapes_utube', 'coefficients_calcules_utube')):
+            del st.session_state[key]
+    
+    # Initialiser directement le calcul U-tube
+    st.session_state.stored_plaque_name = f'Plaque_U_Tube_{st.session_state.plaque_counter}'
+    st.session_state.stored_plaque_type = 'Plaque tubulaire U-tube'
+    st.session_state.app_state = 'plaque_utube_calculation'
+    
+    # Nouvel ID pour nouvelle plaque U-tube
+    st.session_state.current_plaque_utube_id = str(uuid.uuid4())
+    if 'plaque_utube_saved' in st.session_state:
+        del st.session_state.plaque_utube_saved
+    
+    st.rerun()
 
 
 # ================================
@@ -630,36 +656,61 @@ def save_current_plaque_utube():
 
 
 def interface_sauvegarde_utube():
-    """Interface de sauvegarde pour plaque U-tube"""
-    if st.button("Sauvegarder ce calcul", 
-                use_container_width=True, 
-                type="primary",
-                key="save_utube"):
-        save_current_plaque_utube()
-        st.success("✅ **Calcul U-tube terminé et sauvegardé !**")
+    """Interface de sauvegarde pour plaque U-tube améliorée"""
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        if st.button("💾 Sauvegarder ce calcul U-tube", 
+                    use_container_width=True, 
+                    type="primary",
+                    key="save_utube"):
+            save_current_plaque_utube()
+            st.success("✅ **Calcul U-tube terminé et sauvegardé !**")
+
+    with col2:
+        # Bouton pour générer le rapport
+        if st.button("📊 Générer le rapport", 
+                    use_container_width=True,
+                    key="report_utube"):
+            # Sauvegarder d'abord si pas encore fait
+            save_current_plaque_utube()
+            # Afficher le rapport
+            results_utube = {
+                'etape_actuelle': st.session_state.get('etape_actuelle_utube', 0),
+                'configuration_choisie': st.session_state.get('configuration_choisie_utube', None),
+                'donnees_etapes': st.session_state.get('donnees_etapes_utube', {}),
+                'coefficients_calcules': st.session_state.get('coefficients_calcules_utube', {})
+            }
+            generate_plaque_report(results_utube, 'Plaque tubulaire U-tube')
 
     st.markdown("---") 
 
     # Statistiques de sauvegarde
     total_plaques = len(st.session_state.get('project_plaques', []))
-    st.info(f" Total de plaques calculées : {total_plaques}")
+    plaques_utube = sum(1 for p in st.session_state.get('project_plaques', []) if 'U-tube' in p.get('type', ''))
+    plaques_fixes = total_plaques - plaques_utube
+    
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.info(f"🔧 Plaques fixes : {plaques_fixes}")
+    with col2:
+        st.info(f"🔄 Plaques U-tube : {plaques_utube}")
+    with col3:
+        st.info(f"📊 Total : {total_plaques}")
 
     # Boutons d'action
-    col1, col2 = st.columns(2)
+    col1, col2, col3 = st.columns(3)
 
     with col1:
-        if st.button(" Nouvelle plaque", use_container_width=True, type="primary"):
-            # Reset pour nouveau calcul U-tube
-            for key in ['etape_actuelle_utube', 'configuration_choisie_utube', 
-                       'donnees_etapes_utube', 'coefficients_calcules_utube',
-                       'current_plaque_utube_id']:
-                if key in st.session_state:
-                    del st.session_state[key]
-            st.session_state.etape_actuelle_utube = 0
-            st.rerun()
+        if st.button("🆕 Nouvelle plaque U-tube", use_container_width=True, type="primary"):
+            add_new_plaque_utube()
 
     with col2:
-        if st.button(" Voir le résumé", use_container_width=True):
+        if st.button("🔧 Nouvelle plaque fixe", use_container_width=True):
+            add_new_plaque()
+
+    with col3:
+        if st.button("📋 Voir le résumé", use_container_width=True):
             st.session_state.app_state = 'project_summary'
             st.rerun()
 
@@ -13306,15 +13357,16 @@ def generate_fond_report(results, fond_type):
             """)
 
 def generate_plaque_report(results, plaque_type):
-    """Génère le rapport détaillé pour une plaque"""
+    """Génère le rapport détaillé pour une plaque (fixe ou U-tube)"""
     st.markdown("#### Calcul Plaque Tubulaire - Rapport Détaillé")
     
     # Détection du type de plaque
     is_utube = "U-tube" in plaque_type
+    max_etapes = 12 if is_utube else 11
     
-    # Section 2: Informations générales
+    # Section 1: Informations générales
     st.markdown("---")
-    st.markdown("###  *Informations Générales*")
+    st.markdown("### 📋 *Informations Générales*")
 
     col1, col2 = st.columns(2)
     with col1:
