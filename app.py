@@ -13012,11 +13012,16 @@ def display_fond_summary(fond, index):
             st.rerun()
 
 def display_plaque_summary(plaque, index):
-    """Affiche le résumé d'une plaque"""
-    col1, col2 = st.columns([3, 1])
+    """Affiche le résumé d'une plaque (modifié pour supporter U-tube)"""
+    plaque_type = plaque.get('type', 'Type inconnu')
+    is_utube = "U-tube" in plaque_type
+    
+    col1, col2, col3 = st.columns([3, 1, 1])
     
     with col1:
-        st.write(f"**Type :** {plaque['type']}")
+        # Icône selon le type
+        icon = "🔄" if is_utube else "🔧"
+        st.write(f"{icon} **Type :** {plaque_type}")
         st.write(f"**Calculé le :** {plaque['timestamp']}")
         
         # Résumé des résultats
@@ -13026,21 +13031,95 @@ def display_plaque_summary(plaque, index):
         
         etape_actuelle = results.get('etape_actuelle', 0)
         etapes_completees = len(results.get('coefficients_calcules', {}))
-        st.write(f"**Progression :** {etapes_completees}/11 étapes")
+        max_etapes = 12 if is_utube else 11
         
-        if etape_actuelle >= 11:
-            st.write(f"**Status :** ✅ TERMINÉ")
+        st.write(f"**Progression :** {etapes_completees}/{max_etapes} étapes")
+        
+        # Statut avec logique spécifique
+        if is_utube:
+            if etape_actuelle >= 8:
+                config = results.get('configuration_choisie', '').lower()
+                if config == 'd' and etape_actuelle >= 9:
+                    st.write("**Status :** ✅ TERMINÉ (Config D)")
+                elif config != 'd' and etape_actuelle >= 10:
+                    st.write("**Status :** ✅ TERMINÉ")
+                else:
+                    st.write(f"**Status :** 🔄 EN COURS (étape {etape_actuelle + 1})")
+            else:
+                st.write(f"**Status :** 🔄 EN COURS (étape {etape_actuelle + 1})")
         else:
-            st.write(f"**Status :** 🔄 EN COURS (étape {etape_actuelle + 1})")
+            if etape_actuelle >= 11:
+                st.write("**Status :** ✅ TERMINÉ")
+            else:
+                st.write(f"**Status :** 🔄 EN COURS (étape {etape_actuelle + 1})")
     
     with col2:
-        if st.button("Supprimer", key=f"del_plaque_{index}", type="secondary"):
+        if st.button("📊 Rapport", key=f"report_plaque_{index}", type="secondary"):
+            st.session_state[f'show_report_{index}'] = True
+            st.rerun()
+    
+    with col3:
+        if st.button("🗑️ Supprimer", key=f"del_plaque_{index}", type="secondary"):
             st.session_state.project_plaques.pop(index)
             st.success(f"Plaque '{plaque['name']}' supprimée")
             st.rerun()
 
+    # Afficher le rapport si demandé
+    if st.session_state.get(f'show_report_{index}', False):
+        st.markdown("---")
+        with st.expander(f"📊 Rapport détaillé - {plaque['name']}", expanded=True):
+            generate_plaque_report(results, plaque_type)
+        
+        if st.button("Fermer le rapport", key=f"close_report_{index}"):
+            st.session_state[f'show_report_{index}'] = False
+            st.rerun()
 
 
+
+
+
+def interface_choix_type_plaque():
+    """Interface pour choisir le type de plaque à calculer"""
+    st.markdown("## 🔧 Choisir le type de plaque à calculer")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        if st.button("🔧 Plaque tubulaire fixe", 
+                    use_container_width=True, 
+                    type="primary"):
+            add_new_plaque()
+    
+    with col2:
+        if st.button("🔄 Plaque tubulaire U-tube", 
+                    use_container_width=True, 
+                    type="secondary"):
+            add_new_plaque_utube()
+    
+    # Statistiques si des plaques existent
+    if 'project_plaques' in st.session_state and st.session_state.project_plaques:
+        st.markdown("---")
+        display_project_statistics()
+
+def display_project_statistics():
+    """Affiche les statistiques du projet"""
+    total_plaques = len(st.session_state.get('project_plaques', []))
+    plaques_utube = sum(1 for p in st.session_state.get('project_plaques', []) if 'U-tube' in p.get('type', ''))
+    plaques_fixes = total_plaques - plaques_utube
+    
+    st.markdown("### 📊 Statistiques du projet")
+    
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric("Total", total_plaques)
+    with col2:
+        st.metric("Fixes", plaques_fixes)
+    with col3:
+        st.metric("U-tube", plaques_utube)
+    with col4:
+        if st.button("📋 Voir détails"):
+            st.session_state.app_state = 'project_summary'
+            st.rerun()
 
 
 # ================================
@@ -13763,6 +13842,12 @@ def main():
 
         elif st.session_state.app_state == 'plaque_calculation':
             plaque_calculation_interface()
+
+        elif st.session_state.app_state == 'plaque_utube_calculation':
+            plaque_utube_calculation_interface()
+
+        elif st.session_state.app_state == 'plaque_choice':
+            interface_choix_type_plaque()
 
 
 
